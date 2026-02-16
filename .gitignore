@@ -1,0 +1,4 @@
+.texmf-cache/
+results/
+*.pyc
+__pycache__/

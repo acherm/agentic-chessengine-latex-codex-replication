@@ -1,0 +1,8 @@
+\directlua{
+local lua_script = os.getenv("LATEX_PICKER_LUA")
+if not lua_script or lua_script == "" then
+  tex.error("LATEX_PICKER_LUA is not set")
+end
+dofile(lua_script)
+}
+\end
