@@ -4,13 +4,15 @@
 \ExplSyntaxOn
 
 % Inputs expected from the wrapper:
-% \ChessPositionCommand, \ChessBestmoveFile, \ChessSearchDepth
+% \ChessPositionCommand, \ChessBestmoveFile, \ChessSearchDepth, \ChessFenFile
 \cs_if_exist:NF \ChessPositionCommand
   { \cs_new:Npn \ChessPositionCommand { position~startpos } }
 \cs_if_exist:NF \ChessBestmoveFile
   { \cs_new:Npn \ChessBestmoveFile { bestmove.txt } }
 \cs_if_exist:NF \ChessSearchDepth
   { \cs_new:Npn \ChessSearchDepth { 1 } }
+\cs_if_exist:NF \ChessFenFile
+  { \cs_new:Npn \ChessFenFile { } }
 
 \tl_const:Nn \c__chess_startpos_fen_tl
   { rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR,w,KQkq,-,0,1 }
@@ -1244,6 +1246,67 @@
     \iow_close:N \l__chess_out_iow
   }
 
+\cs_new_protected:Npn \__chess_build_current_fen:
+  {
+    \tl_clear:N \l__chess_fen_tl
+
+    \int_step_inline:nnnn {8}{-1}{1}
+      {
+        \int_zero:N \l_tmpa_int
+        \int_step_inline:nnnn {1}{1}{8}
+          {
+            \int_set:Nn \l_tmpb_int { \__chess_index_from_file_rank:nn {####1}{##1} }
+            \tl_set:Nx \l_tmpa_tl { \__chess_piece_at_index:n {\l_tmpb_int} }
+            \str_if_eq:VnTF \l_tmpa_tl {.}
+              { \int_incr:N \l_tmpa_int }
+              {
+                \int_compare:nNnT {\l_tmpa_int} > {0}
+                  {
+                    \tl_put_right:Nx \l__chess_fen_tl
+                      { \int_to_arabic:n { \l_tmpa_int } }
+                    \int_zero:N \l_tmpa_int
+                  }
+                \tl_put_right:NV \l__chess_fen_tl \l_tmpa_tl
+              }
+          }
+
+        \int_compare:nNnT {\l_tmpa_int} > {0}
+          { \tl_put_right:Nx \l__chess_fen_tl { \int_to_arabic:n { \l_tmpa_int } } }
+
+        \int_compare:nNnT {##1} > {1}
+          { \tl_put_right:Nn \l__chess_fen_tl {/} }
+      }
+
+    \tl_put_right:Nn \l__chess_fen_tl {,}
+    \tl_put_right:NV \l__chess_fen_tl \l__chess_side_tl
+
+    \tl_set_eq:NN \l_tmpa_tl \l__chess_castling_tl
+    \tl_if_blank:VTF \l_tmpa_tl { \tl_set:Nn \l_tmpa_tl {-} } { }
+    \tl_put_right:Nn \l__chess_fen_tl {,}
+    \tl_put_right:NV \l__chess_fen_tl \l_tmpa_tl
+
+    \tl_set_eq:NN \l_tmpa_tl \l__chess_ep_tl
+    \tl_if_blank:VTF \l_tmpa_tl { \tl_set:Nn \l_tmpa_tl {-} } { }
+    \tl_put_right:Nn \l__chess_fen_tl {,}
+    \tl_put_right:NV \l__chess_fen_tl \l_tmpa_tl
+
+    \tl_put_right:Nx \l__chess_fen_tl {,\int_to_arabic:n { \l__chess_halfmove_int }}
+    \tl_put_right:Nx \l__chess_fen_tl {,\int_to_arabic:n { \l__chess_fullmove_int }}
+  }
+
+\cs_new_protected:Npn \__chess_write_fen_if_requested:
+  {
+    \tl_set:Nx \l_tmpa_tl { \ChessFenFile }
+    \tl_if_blank:VF \l_tmpa_tl
+      {
+        \__chess_build_current_fen:
+        \iow_new:N \l__chess_fen_iow
+        \exp_args:Nx \iow_open:Nn \l__chess_fen_iow { \ChessFenFile }
+        \iow_now:NV \l__chess_fen_iow \l__chess_fen_tl
+        \iow_close:N \l__chess_fen_iow
+      }
+  }
+
 \cs_new_protected:Npn \__chess_main:
   {
     \int_set:Nn \l__chess_search_depth_int { \ChessSearchDepth }
@@ -1253,6 +1316,7 @@
       { \int_set:Nn \l__chess_search_depth_int {2} }
 
     \exp_args:No \__chess_set_position_from_command:n { \ChessPositionCommand }
+    \__chess_write_fen_if_requested:
     \__chess_search_bestmove:
     \__chess_write_bestmove:
   }

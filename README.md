@@ -48,6 +48,15 @@ python3 scripts/estimate_elo.py --games-per-opponent 20 --out-dir results/run1
 
 Default anchor opponents are Stockfish `UCI_Elo` levels `1320`, `1450`, and `1600`.
 
+## Overleaf play loop
+
+Use the ready template in `overleaf/`:
+
+1. Upload `overleaf/` and `engine/latex_move_picker.tex` to Overleaf (preserve paths).
+2. Edit `overleaf/state.tex` (`PlayedMovesCSV`, `MyMove`, `SearchDepth`).
+3. Compile `overleaf/ask_ai.tex` to generate `bestmove.txt` and `position.fen`.
+4. Compile `overleaf/play.tex` to render the board and view the AI move.
+
 ## Elo method
 
 - For each opponent:

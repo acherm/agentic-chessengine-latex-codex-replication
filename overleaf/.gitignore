@@ -1,0 +1,5 @@
+*.aux
+*.log
+*.pdf
+bestmove.txt
+position.fen

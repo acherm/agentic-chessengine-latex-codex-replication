@@ -1,0 +1,34 @@
+% Compile this file to generate bestmove.txt from state.tex.
+\input{state.tex}
+\ExplSyntaxOn
+
+\tl_new:N \l__ovl_query_moves_tl
+\tl_new:N \l__ovl_position_tl
+\tl_new:N \l__ovl_my_move_tl
+
+\tl_set:Nx \l__ovl_query_moves_tl {\PlayedMovesCSV}
+\tl_set:Nx \l__ovl_my_move_tl {\MyMove}
+\tl_if_blank:VF \l__ovl_my_move_tl
+  {
+    \tl_if_blank:VTF \l__ovl_query_moves_tl
+      { \tl_set_eq:NN \l__ovl_query_moves_tl \l__ovl_my_move_tl }
+      {
+        \tl_put_right:Nn \l__ovl_query_moves_tl {,}
+        \tl_put_right:NV \l__ovl_query_moves_tl \l__ovl_my_move_tl
+      }
+  }
+
+\tl_set:Nn \l__ovl_position_tl { position,startpos }
+\tl_if_blank:VF \l__ovl_query_moves_tl
+  {
+    \tl_put_right:Nn \l__ovl_position_tl {,moves,}
+    \tl_put_right:NV \l__ovl_position_tl \l__ovl_query_moves_tl
+  }
+
+\cs_set:Npx \ChessPositionCommand { \tl_use:N \l__ovl_position_tl }
+\cs_set:Npn \ChessBestmoveFile { bestmove.txt }
+\cs_set:Npn \ChessFenFile { position.fen }
+\cs_set:Npx \ChessSearchDepth { \SearchDepth }
+
+\ExplSyntaxOff
+\input{../engine/latex_move_picker.tex}
