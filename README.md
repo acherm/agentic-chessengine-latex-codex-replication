@@ -43,10 +43,31 @@ cutechess-cli \
 3. Elo estimation run:
 
 ```bash
-python3 scripts/estimate_elo.py --games-per-opponent 20 --out-dir results/run1
+python3 scripts/estimate_elo.py --games-per-opponent 40 --out-dir results/run1
 ```
 
-Default anchor opponents are Stockfish `UCI_Elo` levels `1320`, `1450`, and `1600`.
+Default anchor opponents are Stockfish `UCI_Elo` levels `1200`, `1350`, `1500`, and `1650`.
+
+Convenience launchers:
+
+```bash
+# Fast smoke estimate
+./scripts/run_elo_quick.sh
+
+# Longer estimate
+./scripts/run_elo_proper.sh
+```
+
+`scripts/estimate_elo.py` now parses PGN game results directly (not only cutechess stdout)
+and writes:
+
+- `<run_id>_elo_summary.json` with full config + match details
+- `<run_id>_elo_matches.csv` with per-opponent rows
+
+It reports two global Elo aggregates:
+
+- inverse-variance weighted mean of per-anchor estimates
+- MLE fit across all anchors using logistic Elo likelihood
 
 ## Overleaf play loop
 
@@ -66,13 +87,16 @@ Alternative split-file mode (`state.tex` + `ask_ai.tex` + `play.tex`) is still a
   - score fraction = `(wins + 0.5 * draws) / games`
   - Elo difference from logistic expectation
   - 95% confidence interval (continuity-corrected normal approximation)
-- Aggregate estimate: inverse-variance weighted average of per-opponent Elo estimates.
+- Aggregate estimates:
+  - inverse-variance weighted average of per-opponent estimates
+  - logistic MLE fit across all anchor matchups
 
 Outputs:
 
 - PGN files: `results/.../*.pgn`
 - raw cutechess logs: `results/.../*.log`
 - JSON summary: `results/.../*_elo_summary.json`
+- CSV summary: `results/.../*_elo_matches.csv`
 
 ## Tuning strength
 
@@ -88,4 +112,4 @@ Runtime knobs:
 - UCI option `MoveJitter` (0..500) for controlled randomness
 - UCI option `RandomSeed` (0 for auto, fixed value for reproducibility)
 - wrapper options: `--tex-bin`, `--latex-timeout`, `--search-depth`, `--move-jitter`, `--random-seed`
-- match setup in `scripts/estimate_elo.py` (`--move-time`, opponents, games)
+- match setup in `scripts/estimate_elo.py` (`--move-time`, opponents, games, openings, seeds, resume)
