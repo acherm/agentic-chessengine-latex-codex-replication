@@ -4,108 +4,197 @@
 \usepackage{expl3}
 
 % -----------------------------------------------------------------
-% Edit only these 3 lines each turn.
+% Edit only these 2 lines each turn.
 % -----------------------------------------------------------------
-\def\PlayedMovesCSV{e2e4,e7e5}
-\def\MyMove{g1f3}
+\def\MyMovesCSV{e2e4,g1f3}
 \def\SearchDepth{2}
 % -----------------------------------------------------------------
 
 \newcommand{\BoardFromFen}[1]{\chessboard[setfen=#1]}
 
 \ExplSyntaxOn
-\tl_new:N \l__ovl_query_moves_tl
+\tl_new:N \l__ovl_my_csv_tl
+\tl_new:N \l__ovl_ai_csv_tl
+\tl_new:N \l__ovl_full_csv_tl
+\tl_new:N \l__ovl_query_csv_tl
 \tl_new:N \l__ovl_position_tl
-\tl_new:N \l__ovl_my_move_tl
 \tl_new:N \l__ovl_fen_csv_tl
 \tl_new:N \l__ovl_fen_space_tl
-\tl_new:N \l__ovl_ai_move_tl
+\tl_new:N \l__ovl_latest_ai_move_tl
+\seq_new:N \l__ovl_my_moves_seq
+\seq_new:N \l__ovl_ai_moves_seq
+\seq_new:N \l__ovl_full_moves_seq
+\seq_new:N \l__ovl_query_moves_seq
 \ior_new:N \l__ovl_file_ior
+\iow_new:N \l__ovl_file_iow
+\int_new:N \l__ovl_my_count_int
+\int_new:N \l__ovl_ai_count_int
+\int_new:N \l__ovl_pending_index_int
 
-\cs_new_protected:Npn \__ovl_run_engine_from_state:
+\cs_new_protected:Npn \__ovl_csv_to_seq:NN #1#2
   {
-    \tl_set:Nx \l__ovl_query_moves_tl {\PlayedMovesCSV}
-    \tl_set:Nx \l__ovl_my_move_tl {\MyMove}
+    \seq_set_split:NnV #1 {,} #2
+    \seq_remove_all:Nn #1 { }
+    \seq_remove_all:Nn #1 {}
+  }
 
-    \tl_if_blank:VF \l__ovl_my_move_tl
+\cs_new_protected:Npn \__ovl_read_single_line_file:nN #1#2
+  {
+    \tl_clear:N #2
+    \file_if_exist:nT {#1}
       {
-        \tl_if_blank:VTF \l__ovl_query_moves_tl
-          { \tl_set_eq:NN \l__ovl_query_moves_tl \l__ovl_my_move_tl }
+        \ior_open:Nn \l__ovl_file_ior {#1}
+        \ior_str_get:NN \l__ovl_file_ior #2
+        \ior_close:N \l__ovl_file_ior
+      }
+  }
+
+\cs_new_protected:Npn \__ovl_write_ai_csv:
+  {
+    \iow_open:Nn \l__ovl_file_iow { ai_moves.csv }
+    \iow_now:Nx \l__ovl_file_iow { \seq_use:Nn \l__ovl_ai_moves_seq {,} }
+    \iow_close:N \l__ovl_file_iow
+  }
+
+\cs_new_protected:Npn \__ovl_set_position_from_csv:NN #1#2
+  {
+    \tl_set:Nn #1 {position,startpos}
+    \tl_if_blank:VF #2
+      {
+        \tl_put_right:Nn #1 {,moves,}
+        \tl_put_right:NV #1 #2
+      }
+  }
+
+\cs_new_protected:Npn \__ovl_load_engine_once:
+  {
+    \cs_if_exist:NF \__chess_main:
+      {
+        \cs_set:Npn \ChessHostDocument {1}
+        \cs_set:Npn \ChessPositionCommand {position,startpos}
+        \cs_set:Npn \ChessBestmoveFile {bootstrap.ignore}
+        \cs_set:Npn \ChessFenFile {}
+        \cs_set:Npn \ChessSearchDepth {1}
+        \input{../engine/latex_move_picker.tex}
+        \ExplSyntaxOn
+      }
+  }
+
+\cs_new_protected:Npn \__ovl_run_engine:nnn #1#2#3
+  {
+    \cs_set:Npn \ChessHostDocument {1}
+    \cs_set:Npx \ChessPositionCommand {#1}
+    \cs_set:Npn \ChessBestmoveFile {#2}
+    \cs_set:Npn \ChessFenFile {#3}
+    \cs_set:Npx \ChessSearchDepth {\SearchDepth}
+    \__chess_main:
+  }
+
+\cs_new_protected:Npn \__ovl_build_full_moves:
+  {
+    \seq_clear:N \l__ovl_full_moves_seq
+    \int_set:Nn \l__ovl_my_count_int { \seq_count:N \l__ovl_my_moves_seq }
+    \int_set:Nn \l__ovl_ai_count_int { \seq_count:N \l__ovl_ai_moves_seq }
+
+    \int_step_inline:nn { \l__ovl_my_count_int }
+      {
+        \seq_put_right:Nx \l__ovl_full_moves_seq { \seq_item:Nn \l__ovl_my_moves_seq {##1} }
+        \int_compare:nT { ##1 <= \l__ovl_ai_count_int }
+          { \seq_put_right:Nx \l__ovl_full_moves_seq { \seq_item:Nn \l__ovl_ai_moves_seq {##1} } }
+      }
+
+    \tl_set:Nx \l__ovl_full_csv_tl { \seq_use:Nn \l__ovl_full_moves_seq {,} }
+  }
+
+\cs_new_protected:Npn \__ovl_process_pending_move_if_any:
+  {
+    \int_set:Nn \l__ovl_my_count_int { \seq_count:N \l__ovl_my_moves_seq }
+    \int_set:Nn \l__ovl_ai_count_int { \seq_count:N \l__ovl_ai_moves_seq }
+    \tl_clear:N \l__ovl_latest_ai_move_tl
+
+    \int_compare:nNnT { \l__ovl_my_count_int } > { \l__ovl_ai_count_int }
+      {
+        % Process exactly one newly added human move per compile.
+        \int_set:Nn \l__ovl_pending_index_int { \l__ovl_ai_count_int + 1 }
+        \seq_clear:N \l__ovl_query_moves_seq
+        \int_step_inline:nn { \l__ovl_pending_index_int }
           {
-            \tl_put_right:Nn \l__ovl_query_moves_tl {,}
-            \tl_put_right:NV \l__ovl_query_moves_tl \l__ovl_my_move_tl
+            \seq_put_right:Nx \l__ovl_query_moves_seq { \seq_item:Nn \l__ovl_my_moves_seq {##1} }
+            \int_compare:nT { ##1 <= \l__ovl_ai_count_int }
+              { \seq_put_right:Nx \l__ovl_query_moves_seq { \seq_item:Nn \l__ovl_ai_moves_seq {##1} } }
+          }
+        \tl_set:Nx \l__ovl_query_csv_tl { \seq_use:Nn \l__ovl_query_moves_seq {,} }
+        \__ovl_set_position_from_csv:NN \l__ovl_position_tl \l__ovl_query_csv_tl
+
+        \__ovl_run_engine:nnn { \tl_use:N \l__ovl_position_tl } { bestmove.txt } { query.fen }
+        \__ovl_read_single_line_file:nN { bestmove.txt } \l__ovl_latest_ai_move_tl
+
+        \tl_if_blank:VF \l__ovl_latest_ai_move_tl
+          {
+            \str_if_eq:VnF \l__ovl_latest_ai_move_tl {0000}
+              {
+                \seq_put_right:NV \l__ovl_ai_moves_seq \l__ovl_latest_ai_move_tl
+                \__ovl_write_ai_csv:
+              }
           }
       }
-
-    \tl_set:Nn \l__ovl_position_tl {position,startpos}
-    \tl_if_blank:VF \l__ovl_query_moves_tl
-      {
-        \tl_put_right:Nn \l__ovl_position_tl {,moves,}
-        \tl_put_right:NV \l__ovl_position_tl \l__ovl_query_moves_tl
-      }
-
-    \cs_set:Npn \ChessHostDocument {1}
-    \cs_set:Npx \ChessPositionCommand {\tl_use:N \l__ovl_position_tl}
-    \cs_set:Npn \ChessBestmoveFile {bestmove.txt}
-    \cs_set:Npn \ChessFenFile {position.fen}
-    \cs_set:Npx \ChessSearchDepth {\SearchDepth}
-
-    \input{../engine/latex_move_picker.tex}
   }
 
-\cs_new_protected:Npn \__ovl_read_engine_outputs:
+\cs_new_protected:Npn \__ovl_compute:
   {
-    \tl_clear:N \l__ovl_fen_csv_tl
-    \tl_clear:N \l__ovl_fen_space_tl
-    \tl_clear:N \l__ovl_ai_move_tl
+    \tl_set:Nx \l__ovl_my_csv_tl {\MyMovesCSV}
+    \__ovl_csv_to_seq:NN \l__ovl_my_moves_seq \l__ovl_my_csv_tl
 
-    \file_if_exist:nT {position.fen}
-      {
-        \ior_open:Nn \l__ovl_file_ior {position.fen}
-        \ior_str_get:NN \l__ovl_file_ior \l__ovl_fen_csv_tl
-        \ior_close:N \l__ovl_file_ior
-        \tl_set_eq:NN \l__ovl_fen_space_tl \l__ovl_fen_csv_tl
-        \tl_replace_all:Nnn \l__ovl_fen_space_tl {,} {~}
-      }
+    \__ovl_read_single_line_file:nN { ai_moves.csv } \l__ovl_ai_csv_tl
+    \__ovl_csv_to_seq:NN \l__ovl_ai_moves_seq \l__ovl_ai_csv_tl
 
-    \file_if_exist:nT {bestmove.txt}
+    \__ovl_load_engine_once:
+    \__ovl_process_pending_move_if_any:
+
+    \__ovl_build_full_moves:
+    \__ovl_set_position_from_csv:NN \l__ovl_position_tl \l__ovl_full_csv_tl
+    \__ovl_run_engine:nnn { \tl_use:N \l__ovl_position_tl } { nextmove.tmp } { position.fen }
+    \__ovl_read_single_line_file:nN { position.fen } \l__ovl_fen_csv_tl
+
+    \tl_set_eq:NN \l__ovl_fen_space_tl \l__ovl_fen_csv_tl
+    \tl_replace_all:Nnn \l__ovl_fen_space_tl {,} {~}
+
+    \tl_if_blank:VT \l__ovl_latest_ai_move_tl
       {
-        \ior_open:Nn \l__ovl_file_ior {bestmove.txt}
-        \ior_str_get:NN \l__ovl_file_ior \l__ovl_ai_move_tl
-        \ior_close:N \l__ovl_file_ior
+        \int_set:Nn \l__ovl_ai_count_int { \seq_count:N \l__ovl_ai_moves_seq }
+        \int_compare:nNnT { \l__ovl_ai_count_int } > {0}
+          { \tl_set:Nx \l__ovl_latest_ai_move_tl { \seq_item:Nn \l__ovl_ai_moves_seq { \l__ovl_ai_count_int } } }
       }
   }
 
-\__ovl_run_engine_from_state:
-\ExplSyntaxOn
-\__ovl_read_engine_outputs:
+\__ovl_compute:
 \ExplSyntaxOff
 
 \begin{document}
-\section*{Play vs LaTeX AI (Single File)}
+\section*{Play vs LaTeX AI (Single File, Auto AI Include)}
 
-\textbf{Your move (UCI):} \texttt{\MyMove}
+\textbf{Your moves (UCI, comma-separated):} \texttt{\MyMovesCSV}
 
-\subsection*{Board After Your Move}
+\subsection*{Board}
 \ExplSyntaxOn
 \tl_if_blank:VTF \l__ovl_fen_space_tl
-  { Engine output not available. Recompile once. \par\medskip \chessboard }
+  { Engine output unavailable. Recompile once. \par\medskip \chessboard }
   { \exp_args:NV \BoardFromFen \l__ovl_fen_space_tl }
 \ExplSyntaxOff
 
-\subsection*{AI Reply}
+\subsection*{Latest AI Reply}
 \ExplSyntaxOn
-\tl_if_blank:VTF \l__ovl_ai_move_tl
-  { No AI move found yet. }
-  { \texttt{\tl_use:N \l__ovl_ai_move_tl} }
+\tl_if_blank:VTF \l__ovl_latest_ai_move_tl
+  { No AI move yet (or game finished). }
+  { \texttt{\tl_use:N \l__ovl_latest_ai_move_tl} }
 \ExplSyntaxOff
 
 \bigskip
-Turn workflow:
+Workflow:
 \begin{enumerate}
-\item Edit \texttt{\textbackslash MyMove\{...\}}.
+\item Append one new human move to \texttt{\textbackslash MyMovesCSV\{...\}}.
 \item Compile this same file.
-\item Copy the AI move shown above.
-\item Append both moves to \texttt{\textbackslash PlayedMovesCSV\{...\}}, set next \texttt{\textbackslash MyMove\{...\}}, repeat.
+\item AI reply is auto-added to \texttt{ai\_moves.csv} and shown above.
+\item Repeat.
 \end{enumerate}
 \end{document}

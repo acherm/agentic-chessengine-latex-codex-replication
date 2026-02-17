@@ -54,8 +54,9 @@ Use the ready template in `overleaf/`:
 
 1. Upload `overleaf/` and `engine/latex_move_picker.tex` to Overleaf (preserve paths).
 2. Open `overleaf/single_file.tex`.
-3. Edit `PlayedMovesCSV`, `MyMove`, and `SearchDepth`.
+3. Edit `MyMovesCSV` (your moves only) and `SearchDepth`.
 4. Compile `overleaf/single_file.tex` to both run the engine and render the board/AI move.
+5. AI moves are auto-maintained in `ai_moves.csv` (no manual AI move appending).
 
 Alternative split-file mode (`state.tex` + `ask_ai.tex` + `play.tex`) is still available.
 

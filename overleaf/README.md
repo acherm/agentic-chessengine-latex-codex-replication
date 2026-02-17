@@ -24,12 +24,12 @@ Keep the relative path so the templates can load `../engine/latex_move_picker.te
 
 1. Open `single_file.tex`.
 2. Edit:
-   - `\def\PlayedMovesCSV{...}`: comma-separated full history in UCI.
-   - `\def\MyMove{...}`: your current move in UCI.
+   - `\def\MyMovesCSV{...}`: your move history only (comma-separated UCI).
    - `\def\SearchDepth{1}` or `\def\SearchDepth{2}`.
 3. Compile `single_file.tex`.
-4. Read the AI move shown in the PDF (and also in `bestmove.txt`).
-5. Append both moves to `\PlayedMovesCSV`, set next `\MyMove`, repeat.
+4. Read the AI move shown in the PDF (also written to `bestmove.txt`).
+5. The template auto-appends AI moves into `ai_moves.csv`.
+6. Append only your next move to `\MyMovesCSV`, then compile again.
 
 ## Alternative workflow (split files)
 
@@ -40,9 +40,8 @@ Keep the relative path so the templates can load `../engine/latex_move_picker.te
 ## Example
 
 ```tex
-\def\PlayedMovesCSV{e2e4,e7e5,g1f3}
-\def\MyMove{d2d4}
+\def\MyMovesCSV{e2e4,g1f3,d2d4}
 \def\SearchDepth{2}
 ```
 
-After compiling `single_file.tex`, you get the AI response for the position after `d2d4`.
+After compiling `single_file.tex`, the AI response for the newest human move is computed and persisted.

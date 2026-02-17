@@ -3,3 +3,7 @@
 *.pdf
 bestmove.txt
 position.fen
+ai_moves.csv
+query.fen
+nextmove.tmp
+bootstrap.ignore

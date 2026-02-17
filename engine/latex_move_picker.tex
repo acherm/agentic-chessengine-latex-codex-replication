@@ -49,6 +49,8 @@
 \tl_new:N \l__chess_bestmove_tl
 \tl_new:N \l__chess_fen_tl
 \tl_new:N \l__chess_moving_side_tl
+\iow_new:N \l__chess_out_iow
+\iow_new:N \l__chess_fen_iow
 
 % Local scratch used throughout this file (beyond expl3's built-in tmp a/b vars)
 \int_new:N \l_tmpc_int
@@ -1243,7 +1245,6 @@
 
 \cs_new_protected:Npn \__chess_write_bestmove:
   {
-    \iow_new:N \l__chess_out_iow
     \exp_args:Nx \iow_open:Nn \l__chess_out_iow { \ChessBestmoveFile }
     \iow_now:NV \l__chess_out_iow \l__chess_bestmove_tl
     \iow_close:N \l__chess_out_iow
@@ -1303,7 +1304,6 @@
     \tl_if_blank:VF \l_tmpa_tl
       {
         \__chess_build_current_fen:
-        \iow_new:N \l__chess_fen_iow
         \exp_args:Nx \iow_open:Nn \l__chess_fen_iow { \ChessFenFile }
         \iow_now:NV \l__chess_fen_iow \l__chess_fen_tl
         \iow_close:N \l__chess_fen_iow
