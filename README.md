@@ -56,6 +56,9 @@ Convenience launchers:
 
 # Longer estimate
 ./scripts/run_elo_proper.sh
+
+# Strongest practical settings (slow)
+./scripts/run_elo_best.sh
 ```
 
 `scripts/estimate_elo.py` now parses PGN game results directly (not only cutechess stdout)
@@ -113,3 +116,10 @@ Runtime knobs:
 - UCI option `RandomSeed` (0 for auto, fixed value for reproducibility)
 - wrapper options: `--tex-bin`, `--latex-timeout`, `--search-depth`, `--move-jitter`, `--random-seed`
 - match setup in `scripts/estimate_elo.py` (`--move-time`, opponents, games, openings, seeds, resume)
+
+Best-strength recommendation (slow):
+
+- `SearchDepth=2`
+- `--move-time 8.0` or higher
+- `--latex-timeout 30` or higher
+- `MoveJitter=0` for reproducible Elo runs

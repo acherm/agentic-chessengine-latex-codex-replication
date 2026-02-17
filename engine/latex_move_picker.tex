@@ -40,6 +40,7 @@
 \bool_new:N \l__chess_attacked_bool
 \bool_new:N \l__chess_stop_ray_bool
 \bool_new:N \l__chess_stop_scan_bool
+\bool_new:N \l__chess_book_hit_bool
 
 \int_new:N \l__chess_state_depth_int
 \int_new:N \l__chess_target_file_int
@@ -50,6 +51,7 @@
 \int_new:N \l__chess_current_score_int
 \int_new:N \l__chess_leaf_score_int
 \int_new:N \l__chess_worst_reply_score_int
+\int_new:N \l__chess_opening_bonus_int
 \int_new:N \l__chess_move_jitter_int
 \int_new:N \l__chess_random_seed_int
 
@@ -1141,6 +1143,315 @@
       { \int_set:Nn #1 { - #1 } }
   }
 
+\prg_new_conditional:Npnn \__chess_move_is_capture:n #1 { T, F, TF }
+  {
+    \tl_set:Nx \l_tmpb_tl { \exp_args:Ne \str_item:nn {#1} {1} }
+    \tl_set:Nx \l_tmpc_tl { \exp_args:Ne \str_item:nn {#1} {2} }
+    \tl_set:Nx \l_tmpd_tl { \exp_args:Ne \str_item:nn {#1} {3} }
+    \tl_set:Nx \l_tmpe_tl { \exp_args:Ne \str_item:nn {#1} {4} }
+
+    \int_set:Nn \l_tmpa_int { \__chess_file_to_int:n { \l_tmpb_tl } }
+    \int_set:Nn \l_tmpb_int { \__chess_digit_value:n { \l_tmpc_tl } }
+    \int_set:Nn \l_tmpc_int { \__chess_file_to_int:n { \l_tmpd_tl } }
+    \int_set:Nn \l_tmpd_int { \__chess_digit_value:n { \l_tmpe_tl } }
+
+    \int_set:Nn \l_tmpe_int { \__chess_index_from_file_rank:nn { \l_tmpa_int } { \l_tmpb_int } }
+    \int_set:Nn \l_tmpf_int { \__chess_index_from_file_rank:nn { \l_tmpc_int } { \l_tmpd_int } }
+    \tl_set:Nx \l_tmpa_tl { \__chess_piece_at_index:n { \l_tmpf_int } }
+
+    \str_if_eq:VnTF \l_tmpa_tl {.}
+      {
+        \int_compare:nNnTF { \l_tmpa_int } = { \l_tmpc_int }
+          { \prg_return_false: }
+          {
+            \tl_set:Nx \l_tmpa_tl { \__chess_piece_at_index:n { \l_tmpe_int } }
+            \str_if_eq:VnTF \l_tmpa_tl {P}
+              {
+                \str_if_eq:VnTF \l__chess_ep_tl {-}
+                  { \prg_return_false: }
+                  {
+                    \tl_set:Nx \l_tmpa_tl { \__chess_square_from_index:n { \l_tmpf_int } }
+                    \str_if_eq:VVTF \l_tmpa_tl \l__chess_ep_tl
+                      { \prg_return_true: }
+                      { \prg_return_false: }
+                  }
+              }
+              {
+                \str_if_eq:VnTF \l_tmpa_tl {p}
+                  {
+                    \str_if_eq:VnTF \l__chess_ep_tl {-}
+                      { \prg_return_false: }
+                      {
+                        \tl_set:Nx \l_tmpa_tl { \__chess_square_from_index:n { \l_tmpf_int } }
+                        \str_if_eq:VVTF \l_tmpa_tl \l__chess_ep_tl
+                          { \prg_return_true: }
+                          { \prg_return_false: }
+                      }
+                  }
+                  { \prg_return_false: }
+              }
+          }
+      }
+      { \prg_return_true: }
+  }
+
+\cs_new_protected:Npn \__chess_opening_bonus_for_move:nN #1#2
+  {
+    \int_zero:N #2
+    \int_compare:nT { \l__chess_fullmove_int <= 10 }
+      {
+        \str_if_eq:VnTF \l__chess_side_tl {w}
+          {
+            \str_case:nnF {#1}
+              {
+                {e2e4}{\int_set:Nn #2 {45}}
+                {d2d4}{\int_set:Nn #2 {40}}
+                {c2c4}{\int_set:Nn #2 {32}}
+                {g1f3}{\int_set:Nn #2 {24}}
+                {b1c3}{\int_set:Nn #2 {14}}
+                {f3e5}{\int_set:Nn #2 {-320}}
+                {c3d5}{\int_set:Nn #2 {-280}}
+                {c3b5}{\int_set:Nn #2 {-220}}
+                {b1a3}{\int_set:Nn #2 {-120}}
+                {g1h3}{\int_set:Nn #2 {-120}}
+                {f1a6}{\int_set:Nn #2 {-420}}
+                {e1g1}{\int_set:Nn #2 {30}}
+                {e1c1}{\int_set:Nn #2 {24}}
+                {f2f4}{\int_set:Nn #2 {-12}}
+              }
+              { }
+            \tl_set:Nx \l_tmpa_tl { \exp_args:Ne \str_item:nn {#1} {1} }
+            \tl_set:Nx \l_tmpb_tl { \exp_args:Ne \str_item:nn {#1} {2} }
+            \str_if_eq:VnT \l_tmpb_tl {1}
+              {
+                \str_if_eq:VnT \l_tmpa_tl {d} { \int_sub:Nn #2 {35} }
+                \str_if_eq:VnT \l_tmpa_tl {a} { \int_sub:Nn #2 {12} }
+                \str_if_eq:VnT \l_tmpa_tl {h} { \int_sub:Nn #2 {12} }
+              }
+          }
+          {
+            \str_case:nnF {#1}
+              {
+                {e7e5}{\int_set:Nn #2 {45}}
+                {d7d5}{\int_set:Nn #2 {40}}
+                {c7c5}{\int_set:Nn #2 {34}}
+                {g8f6}{\int_set:Nn #2 {24}}
+                {b8c6}{\int_set:Nn #2 {18}}
+                {f6e4}{\int_set:Nn #2 {-420}}
+                {c6d4}{\int_set:Nn #2 {-320}}
+                {c6b4}{\int_set:Nn #2 {-220}}
+                {b8a6}{\int_set:Nn #2 {-140}}
+                {g8h6}{\int_set:Nn #2 {-140}}
+                {f8a3}{\int_set:Nn #2 {-420}}
+                {e8g8}{\int_set:Nn #2 {30}}
+                {e8c8}{\int_set:Nn #2 {24}}
+                {f7f5}{\int_set:Nn #2 {-12}}
+              }
+              { }
+            \tl_set:Nx \l_tmpa_tl { \exp_args:Ne \str_item:nn {#1} {1} }
+            \tl_set:Nx \l_tmpb_tl { \exp_args:Ne \str_item:nn {#1} {2} }
+            \str_if_eq:VnT \l_tmpb_tl {8}
+              {
+                \str_if_eq:VnT \l_tmpa_tl {d} { \int_sub:Nn #2 {35} }
+                \str_if_eq:VnT \l_tmpa_tl {a} { \int_sub:Nn #2 {12} }
+                \str_if_eq:VnT \l_tmpa_tl {h} { \int_sub:Nn #2 {12} }
+              }
+          }
+      }
+
+    \int_compare:nT { \l__chess_fullmove_int <= 12 }
+      {
+        \tl_set:Nx \l_tmpa_tl { \exp_args:Ne \str_item:nn {#1} {1} }
+        \tl_set:Nx \l_tmpb_tl { \exp_args:Ne \str_item:nn {#1} {2} }
+        \int_set:Nn \l_tmpa_int { \__chess_file_to_int:n { \l_tmpa_tl } }
+        \int_set:Nn \l_tmpb_int { \__chess_digit_value:n { \l_tmpb_tl } }
+        \int_set:Nn \l_tmpe_int { \__chess_index_from_file_rank:nn { \l_tmpa_int } { \l_tmpb_int } }
+        \tl_set:Nx \l_tmpa_tl { \__chess_piece_at_index:n { \l_tmpe_int } }
+
+        \__chess_move_is_capture:nT {#1}
+          {
+            \str_if_eq:VnT \l_tmpa_tl {N} { \int_sub:Nn #2 {420} }
+            \str_if_eq:VnT \l_tmpa_tl {n} { \int_sub:Nn #2 {420} }
+            \str_if_eq:VnT \l_tmpa_tl {B} { \int_sub:Nn #2 {420} }
+            \str_if_eq:VnT \l_tmpa_tl {b} { \int_sub:Nn #2 {420} }
+            \str_if_eq:VnT \l_tmpa_tl {Q} { \int_sub:Nn #2 {520} }
+            \str_if_eq:VnT \l_tmpa_tl {q} { \int_sub:Nn #2 {520} }
+
+            \tl_set:Nx \l_tmpd_tl { \exp_args:Ne \str_item:nn {#1} {3} }
+            \str_if_eq:VnT \l_tmpd_tl {a}
+              {
+                \str_if_eq:VnT \l_tmpa_tl {N} { \int_sub:Nn #2 {220} }
+                \str_if_eq:VnT \l_tmpa_tl {n} { \int_sub:Nn #2 {220} }
+                \str_if_eq:VnT \l_tmpa_tl {B} { \int_sub:Nn #2 {220} }
+                \str_if_eq:VnT \l_tmpa_tl {b} { \int_sub:Nn #2 {220} }
+                \str_if_eq:VnT \l_tmpa_tl {Q} { \int_sub:Nn #2 {260} }
+                \str_if_eq:VnT \l_tmpa_tl {q} { \int_sub:Nn #2 {260} }
+              }
+            \str_if_eq:VnT \l_tmpd_tl {h}
+              {
+                \str_if_eq:VnT \l_tmpa_tl {N} { \int_sub:Nn #2 {220} }
+                \str_if_eq:VnT \l_tmpa_tl {n} { \int_sub:Nn #2 {220} }
+                \str_if_eq:VnT \l_tmpa_tl {B} { \int_sub:Nn #2 {220} }
+                \str_if_eq:VnT \l_tmpa_tl {b} { \int_sub:Nn #2 {220} }
+                \str_if_eq:VnT \l_tmpa_tl {Q} { \int_sub:Nn #2 {260} }
+                \str_if_eq:VnT \l_tmpa_tl {q} { \int_sub:Nn #2 {260} }
+              }
+          }
+      }
+  }
+
+
+\cs_new_protected:Npn \__chess_hanging_penalty_for_move:nN #1#2
+  {
+    \int_zero:N #2
+    \tl_set:Nx \l_tmpd_tl { \exp_args:Ne \str_item:nn {#1} {3} }
+    \tl_set:Nx \l_tmpe_tl { \exp_args:Ne \str_item:nn {#1} {4} }
+    \int_set:Nn \l_tmpc_int { \__chess_file_to_int:n { \l_tmpd_tl } }
+    \int_set:Nn \l_tmpd_int { \__chess_digit_value:n { \l_tmpe_tl } }
+    \int_set:Nn \l_tmpf_int { \__chess_index_from_file_rank:nn { \l_tmpc_int } { \l_tmpd_int } }
+    \tl_set:Nx \l_tmpa_tl { \__chess_piece_at_index:n { \l_tmpf_int } }
+
+    \bool_set_true:N \l_tmpa_bool
+    \str_if_eq:VnT \l_tmpa_tl { . } { \bool_set_false:N \l_tmpa_bool }
+    \str_if_eq:VnT \l_tmpa_tl { K } { \bool_set_false:N \l_tmpa_bool }
+    \str_if_eq:VnT \l_tmpa_tl { k } { \bool_set_false:N \l_tmpa_bool }
+
+    \bool_if:NT \l_tmpa_bool
+      {
+        \__chess_square_attacked:nnT
+          { \l__chess_side_tl }
+          { \l_tmpf_int }
+          {
+            \int_set:Nn \l_tmpa_int { \__chess_piece_value:n { \l_tmpa_tl } }
+            \__chess_square_attacked:nnTF
+              { \__chess_other_side:n { \l__chess_side_tl } }
+              { \l_tmpf_int }
+              { \int_set:Nn #2 { -\int_eval:n { \l_tmpa_int / 8 } } }
+              { \int_set:Nn #2 { -\int_eval:n { (3 * \l_tmpa_int) / 4 } } }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__chess_try_opening_book:
+  {
+    \bool_set_false:N \l__chess_book_hit_bool
+    \tl_clear:N \l_tmpa_tl
+    \int_set:Nn \l_tmpa_int { \seq_count:N \l__chess_position_tokens_seq }
+
+    \int_compare:nT { \l_tmpa_int >= 2 }
+      {
+        \tl_set:Nx \l_tmpb_tl { \seq_item:Nn \l__chess_position_tokens_seq {2} }
+        \str_if_eq:VnT \l_tmpb_tl {startpos}
+          {
+            \int_compare:nNnT { \l_tmpa_int } = {2}
+              {
+                \str_if_eq:VnT \l__chess_side_tl {w}
+                  { \tl_set:Nn \l_tmpa_tl {e2e4} }
+              }
+
+            \int_compare:nNnT { \l_tmpa_int } = {4}
+              {
+                \tl_set:Nx \l_tmpc_tl { \seq_item:Nn \l__chess_position_tokens_seq {4} }
+                \str_if_eq:VnT \l__chess_side_tl {b}
+                  {
+                    \str_if_eq:VnT \l_tmpc_tl {e2e4} { \tl_set:Nn \l_tmpa_tl {e7e5} }
+                    \str_if_eq:VnT \l_tmpc_tl {d2d4} { \tl_set:Nn \l_tmpa_tl {d7d5} }
+                    \str_if_eq:VnT \l_tmpc_tl {c2c4} { \tl_set:Nn \l_tmpa_tl {e7e5} }
+                    \str_if_eq:VnT \l_tmpc_tl {g1f3} { \tl_set:Nn \l_tmpa_tl {d7d5} }
+                  }
+              }
+
+            \int_compare:nNnT { \l_tmpa_int } = {5}
+              {
+                \tl_set:Nx \l_tmpc_tl { \seq_item:Nn \l__chess_position_tokens_seq {4} }
+                \tl_set:Nx \l_tmpd_tl { \seq_item:Nn \l__chess_position_tokens_seq {5} }
+                \str_if_eq:VnT \l__chess_side_tl {w}
+                  {
+                    \str_if_eq:VnT \l_tmpc_tl {e2e4}
+                      { \str_if_eq:VnT \l_tmpd_tl {e7e5} { \tl_set:Nn \l_tmpa_tl {g1f3} } }
+                    \str_if_eq:VnT \l_tmpc_tl {d2d4}
+                      { \str_if_eq:VnT \l_tmpd_tl {d7d5} { \tl_set:Nn \l_tmpa_tl {c2c4} } }
+                    \str_if_eq:VnT \l_tmpc_tl {c2c4}
+                      { \str_if_eq:VnT \l_tmpd_tl {e7e5} { \tl_set:Nn \l_tmpa_tl {g1f3} } }
+                  }
+              }
+
+            \int_compare:nNnT { \l_tmpa_int } = {6}
+              {
+                \tl_set:Nx \l_tmpc_tl { \seq_item:Nn \l__chess_position_tokens_seq {4} }
+                \tl_set:Nx \l_tmpd_tl { \seq_item:Nn \l__chess_position_tokens_seq {5} }
+                \tl_set:Nx \l_tmpe_tl { \seq_item:Nn \l__chess_position_tokens_seq {6} }
+                \str_if_eq:VnT \l__chess_side_tl {b}
+                  {
+                    \str_if_eq:VnT \l_tmpc_tl {e2e4}
+                      {
+                        \str_if_eq:VnT \l_tmpd_tl {e7e5}
+                          { \str_if_eq:VnT \l_tmpe_tl {g1f3} { \tl_set:Nn \l_tmpa_tl {b8c6} } }
+                      }
+                    \str_if_eq:VnT \l_tmpc_tl {d2d4}
+                      {
+                        \str_if_eq:VnT \l_tmpd_tl {d7d5}
+                          { \str_if_eq:VnT \l_tmpe_tl {c2c4} { \tl_set:Nn \l_tmpa_tl {e7e6} } }
+                      }
+                  }
+              }
+
+            \int_compare:nNnT { \l_tmpa_int } = {7}
+              {
+                \tl_set:Nx \l_tmpc_tl { \seq_item:Nn \l__chess_position_tokens_seq {4} }
+                \tl_set:Nx \l_tmpd_tl { \seq_item:Nn \l__chess_position_tokens_seq {5} }
+                \tl_set:Nx \l_tmpe_tl { \seq_item:Nn \l__chess_position_tokens_seq {6} }
+                \tl_set:Nx \l_tmpf_tl { \seq_item:Nn \l__chess_position_tokens_seq {7} }
+                \str_if_eq:VnT \l__chess_side_tl {w}
+                  {
+                    \str_if_eq:VnT \l_tmpc_tl {e2e4}
+                      {
+                        \str_if_eq:VnT \l_tmpd_tl {e7e5}
+                          {
+                            \str_if_eq:VnT \l_tmpe_tl {g1f3}
+                              { \str_if_eq:VnT \l_tmpf_tl {b8c6} { \tl_set:Nn \l_tmpa_tl {f1c4} } }
+                          }
+                      }
+                  }
+              }
+
+            \int_compare:nNnT { \l_tmpa_int } = {8}
+              {
+                \tl_set:Nx \l_tmpc_tl { \seq_item:Nn \l__chess_position_tokens_seq {4} }
+                \tl_set:Nx \l_tmpd_tl { \seq_item:Nn \l__chess_position_tokens_seq {5} }
+                \tl_set:Nx \l_tmpe_tl { \seq_item:Nn \l__chess_position_tokens_seq {6} }
+                \tl_set:Nx \l_tmpf_tl { \seq_item:Nn \l__chess_position_tokens_seq {7} }
+                \tl_set:Nx \l_tmpg_tl { \seq_item:Nn \l__chess_position_tokens_seq {8} }
+                \str_if_eq:VnT \l__chess_side_tl {b}
+                  {
+                    \str_if_eq:VnT \l_tmpc_tl {e2e4}
+                      {
+                        \str_if_eq:VnT \l_tmpd_tl {e7e5}
+                          {
+                            \str_if_eq:VnT \l_tmpe_tl {g1f3}
+                              {
+                                \str_if_eq:VnT \l_tmpf_tl {b8c6}
+                                  { \str_if_eq:VnT \l_tmpg_tl {f1c4} { \tl_set:Nn \l_tmpa_tl {f8c5} } }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+      }
+
+    \tl_if_blank:VF \l_tmpa_tl
+      {
+        \__chess_generate_legal_moves:
+        \exp_args:NV \seq_if_in:NnTF \l__chess_legal_moves_seq \l_tmpa_tl
+          {
+            \tl_set_eq:NN \l__chess_bestmove_tl \l_tmpa_tl
+            \bool_set_true:N \l__chess_book_hit_bool
+          }
+          { }
+      }
+  }
+
 \cs_new_protected:Npn \__chess_seed_rng:
   {
     \int_set:Nn \l__chess_random_seed_int { \ChessRandomSeed }
@@ -1199,75 +1510,92 @@
 
 \cs_new_protected:Npn \__chess_search_bestmove:
   {
-    \__chess_generate_legal_moves:
-    \int_set:Nn \l_tmpa_int { \seq_count:N \l__chess_legal_moves_seq }
-
-    \int_compare:nNnTF {\l_tmpa_int} = {0}
-      { \tl_set:Nn \l__chess_bestmove_tl {0000} }
+    \__chess_try_opening_book:
+    \bool_if:NF \l__chess_book_hit_bool
       {
-        \tl_set:Nx \l__chess_bestmove_tl { \seq_item:Nn \l__chess_legal_moves_seq {1} }
-        \int_set:Nn \l__chess_best_score_int { -2000000 }
+        \__chess_generate_legal_moves:
+        \int_set:Nn \l_tmpa_int { \seq_count:N \l__chess_legal_moves_seq }
 
-        \seq_map_inline:Nn \l__chess_legal_moves_seq
+        \int_compare:nNnTF {\l_tmpa_int} = {0}
+          { \tl_set:Nn \l__chess_bestmove_tl {0000} }
           {
-            \__chess_push_state:
-            \__chess_apply_move:n {##1}
+            \tl_set:Nx \l__chess_bestmove_tl { \seq_item:Nn \l__chess_legal_moves_seq {1} }
+            \int_set:Nn \l__chess_best_score_int { -2000000 }
 
-            \int_compare:nNnTF {\l__chess_search_depth_int} > {1}
+            \seq_map_inline:Nn \l__chess_legal_moves_seq
               {
-                \__chess_generate_legal_moves:
-                \int_compare:nNnTF {\seq_count:N \l__chess_legal_moves_seq} = {0}
-                  {
-                    \str_if_eq:VnTF \l__chess_side_tl {w}
-                      { \__chess_find_king_index:nN {K} \l__chess_king_index_int }
-                      { \__chess_find_king_index:nN {k} \l__chess_king_index_int }
+                \__chess_opening_bonus_for_move:nN {##1} \l__chess_opening_bonus_int
+                \__chess_push_state:
+                \__chess_apply_move:n {##1}
 
-                    \__chess_square_attacked:nnTF
-                      { \__chess_other_side:n {\l__chess_side_tl} }
-                      { \l__chess_king_index_int }
-                      { \int_set:Nn \l__chess_current_score_int { 30000 } }
-                      { \int_zero:N \l__chess_current_score_int }
-                  }
+                \int_compare:nNnTF {\l__chess_search_depth_int} > {1}
                   {
-                    \seq_set_eq:NN \l__chess_reply_moves_seq \l__chess_legal_moves_seq
-                    \int_set:Nn \l__chess_worst_reply_score_int { 2000000 }
-                    \seq_map_inline:Nn \l__chess_reply_moves_seq
+                    \__chess_generate_legal_moves:
+                    \int_compare:nNnTF {\seq_count:N \l__chess_legal_moves_seq} = {0}
                       {
-                        \__chess_push_state:
-                        \__chess_apply_move:n {####1}
-                        \__chess_evaluate_position:N \l__chess_leaf_score_int
-                        \int_compare:nNnT {\l__chess_leaf_score_int} < {\l__chess_worst_reply_score_int}
-                          { \int_set_eq:NN \l__chess_worst_reply_score_int \l__chess_leaf_score_int }
-                        \__chess_pop_state:
+                        \str_if_eq:VnTF \l__chess_side_tl {w}
+                          { \__chess_find_king_index:nN {K} \l__chess_king_index_int }
+                          { \__chess_find_king_index:nN {k} \l__chess_king_index_int }
+                        \__chess_square_attacked:nnTF
+                          { \__chess_other_side:n {\l__chess_side_tl} }
+                          { \l__chess_king_index_int }
+                          { \int_set:Nn \l__chess_current_score_int { 30000 } }
+                          { \int_zero:N \l__chess_current_score_int }
                       }
-                    \int_set_eq:NN \l__chess_current_score_int \l__chess_worst_reply_score_int
-                  }
-              }
-              {
-                \__chess_evaluate_position:N \l__chess_current_score_int
-                \int_set:Nn \l__chess_current_score_int { -\l__chess_current_score_int }
-              }
-
-            \__chess_apply_move_jitter:
-
-            \int_compare:nNnTF {\l__chess_current_score_int} > {\l__chess_best_score_int}
-              {
-                \int_set_eq:NN \l__chess_best_score_int \l__chess_current_score_int
-                \tl_set:Nx \l__chess_bestmove_tl {##1}
-              }
-              {
-                \int_compare:nNnT { \l__chess_move_jitter_int } > { 0 }
-                  {
-                    \int_compare:nNnT {\l__chess_current_score_int} = {\l__chess_best_score_int}
                       {
-                        \__chess_rand_int_below:nN { 2 } \l_tmpa_int
-                        \int_compare:nNnT { \l_tmpa_int } = { 0 }
-                          { \tl_set:Nx \l__chess_bestmove_tl {##1} }
+                        \seq_set_eq:NN \l__chess_reply_moves_seq \l__chess_legal_moves_seq
+                        \int_set:Nn \l__chess_worst_reply_score_int { 2000000 }
+                        \seq_map_inline:Nn \l__chess_reply_moves_seq
+                          {
+                            \int_compare:nNnT
+                              { \l__chess_worst_reply_score_int }
+                              > { \l__chess_best_score_int }
+                              {
+                                \__chess_push_state:
+                                \__chess_apply_move:n {####1}
+                                \__chess_evaluate_position:N \l__chess_leaf_score_int
+                                \int_compare:nNnT
+                                  { \l__chess_leaf_score_int }
+                                  < { \l__chess_worst_reply_score_int }
+                                  { \int_set_eq:NN \l__chess_worst_reply_score_int \l__chess_leaf_score_int }
+                                \__chess_pop_state:
+                                \int_compare:nT
+                                  { \l__chess_worst_reply_score_int <= \l__chess_best_score_int }
+                                  { \seq_map_break: }
+                              }
+                          }
+                        \int_set_eq:NN \l__chess_current_score_int \l__chess_worst_reply_score_int
                       }
                   }
-              }
+                  {
+                    \__chess_evaluate_position:N \l__chess_current_score_int
+                    \int_set:Nn \l__chess_current_score_int { -\l__chess_current_score_int }
+                  }
 
-            \__chess_pop_state:
+                \int_add:Nn \l__chess_current_score_int { \l__chess_opening_bonus_int }
+                \__chess_hanging_penalty_for_move:nN {##1} \l_tmpa_int
+                \int_add:Nn \l__chess_current_score_int { \l_tmpa_int }
+                \__chess_apply_move_jitter:
+
+                \int_compare:nNnTF {\l__chess_current_score_int} > {\l__chess_best_score_int}
+                  {
+                    \int_set_eq:NN \l__chess_best_score_int \l__chess_current_score_int
+                    \tl_set:Nx \l__chess_bestmove_tl {##1}
+                  }
+                  {
+                    \int_compare:nNnT { \l__chess_move_jitter_int } > { 0 }
+                      {
+                        \int_compare:nNnT {\l__chess_current_score_int} = {\l__chess_best_score_int}
+                          {
+                            \__chess_rand_int_below:nN { 2 } \l_tmpa_int
+                            \int_compare:nNnT { \l_tmpa_int } = { 0 }
+                              { \tl_set:Nx \l__chess_bestmove_tl {##1} }
+                          }
+                      }
+                  }
+
+                \__chess_pop_state:
+              }
           }
       }
   }
