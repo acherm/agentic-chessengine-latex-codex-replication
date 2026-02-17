@@ -53,9 +53,11 @@ Default anchor opponents are Stockfish `UCI_Elo` levels `1320`, `1450`, and `160
 Use the ready template in `overleaf/`:
 
 1. Upload `overleaf/` and `engine/latex_move_picker.tex` to Overleaf (preserve paths).
-2. Edit `overleaf/state.tex` (`PlayedMovesCSV`, `MyMove`, `SearchDepth`).
-3. Compile `overleaf/ask_ai.tex` to generate `bestmove.txt` and `position.fen`.
-4. Compile `overleaf/play.tex` to render the board and view the AI move.
+2. Open `overleaf/single_file.tex`.
+3. Edit `PlayedMovesCSV`, `MyMove`, and `SearchDepth`.
+4. Compile `overleaf/single_file.tex` to both run the engine and render the board/AI move.
+
+Alternative split-file mode (`state.tex` + `ask_ai.tex` + `play.tex`) is still available.
 
 ## Elo method
 

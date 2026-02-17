@@ -1,0 +1,111 @@
+\documentclass{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{chessboard}
+\usepackage{expl3}
+
+% -----------------------------------------------------------------
+% Edit only these 3 lines each turn.
+% -----------------------------------------------------------------
+\def\PlayedMovesCSV{e2e4,e7e5}
+\def\MyMove{g1f3}
+\def\SearchDepth{2}
+% -----------------------------------------------------------------
+
+\newcommand{\BoardFromFen}[1]{\chessboard[setfen=#1]}
+
+\ExplSyntaxOn
+\tl_new:N \l__ovl_query_moves_tl
+\tl_new:N \l__ovl_position_tl
+\tl_new:N \l__ovl_my_move_tl
+\tl_new:N \l__ovl_fen_csv_tl
+\tl_new:N \l__ovl_fen_space_tl
+\tl_new:N \l__ovl_ai_move_tl
+\ior_new:N \l__ovl_file_ior
+
+\cs_new_protected:Npn \__ovl_run_engine_from_state:
+  {
+    \tl_set:Nx \l__ovl_query_moves_tl {\PlayedMovesCSV}
+    \tl_set:Nx \l__ovl_my_move_tl {\MyMove}
+
+    \tl_if_blank:VF \l__ovl_my_move_tl
+      {
+        \tl_if_blank:VTF \l__ovl_query_moves_tl
+          { \tl_set_eq:NN \l__ovl_query_moves_tl \l__ovl_my_move_tl }
+          {
+            \tl_put_right:Nn \l__ovl_query_moves_tl {,}
+            \tl_put_right:NV \l__ovl_query_moves_tl \l__ovl_my_move_tl
+          }
+      }
+
+    \tl_set:Nn \l__ovl_position_tl {position,startpos}
+    \tl_if_blank:VF \l__ovl_query_moves_tl
+      {
+        \tl_put_right:Nn \l__ovl_position_tl {,moves,}
+        \tl_put_right:NV \l__ovl_position_tl \l__ovl_query_moves_tl
+      }
+
+    \cs_set:Npn \ChessHostDocument {1}
+    \cs_set:Npx \ChessPositionCommand {\tl_use:N \l__ovl_position_tl}
+    \cs_set:Npn \ChessBestmoveFile {bestmove.txt}
+    \cs_set:Npn \ChessFenFile {position.fen}
+    \cs_set:Npx \ChessSearchDepth {\SearchDepth}
+
+    \input{../engine/latex_move_picker.tex}
+  }
+
+\cs_new_protected:Npn \__ovl_read_engine_outputs:
+  {
+    \tl_clear:N \l__ovl_fen_csv_tl
+    \tl_clear:N \l__ovl_fen_space_tl
+    \tl_clear:N \l__ovl_ai_move_tl
+
+    \file_if_exist:nT {position.fen}
+      {
+        \ior_open:Nn \l__ovl_file_ior {position.fen}
+        \ior_str_get:NN \l__ovl_file_ior \l__ovl_fen_csv_tl
+        \ior_close:N \l__ovl_file_ior
+        \tl_set_eq:NN \l__ovl_fen_space_tl \l__ovl_fen_csv_tl
+        \tl_replace_all:Nnn \l__ovl_fen_space_tl {,} {~}
+      }
+
+    \file_if_exist:nT {bestmove.txt}
+      {
+        \ior_open:Nn \l__ovl_file_ior {bestmove.txt}
+        \ior_str_get:NN \l__ovl_file_ior \l__ovl_ai_move_tl
+        \ior_close:N \l__ovl_file_ior
+      }
+  }
+
+\__ovl_run_engine_from_state:
+\ExplSyntaxOn
+\__ovl_read_engine_outputs:
+\ExplSyntaxOff
+
+\begin{document}
+\section*{Play vs LaTeX AI (Single File)}
+
+\textbf{Your move (UCI):} \texttt{\MyMove}
+
+\subsection*{Board After Your Move}
+\ExplSyntaxOn
+\tl_if_blank:VTF \l__ovl_fen_space_tl
+  { Engine output not available. Recompile once. \par\medskip \chessboard }
+  { \exp_args:NV \BoardFromFen \l__ovl_fen_space_tl }
+\ExplSyntaxOff
+
+\subsection*{AI Reply}
+\ExplSyntaxOn
+\tl_if_blank:VTF \l__ovl_ai_move_tl
+  { No AI move found yet. }
+  { \texttt{\tl_use:N \l__ovl_ai_move_tl} }
+\ExplSyntaxOff
+
+\bigskip
+Turn workflow:
+\begin{enumerate}
+\item Edit \texttt{\textbackslash MyMove\{...\}}.
+\item Compile this same file.
+\item Copy the AI move shown above.
+\item Append both moves to \texttt{\textbackslash PlayedMovesCSV\{...\}}, set next \texttt{\textbackslash MyMove\{...\}}, repeat.
+\end{enumerate}
+\end{document}

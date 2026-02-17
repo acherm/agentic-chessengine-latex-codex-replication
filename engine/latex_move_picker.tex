@@ -1,6 +1,9 @@
+\ifdefined\ChessHostDocument
+\else
 \documentclass{article}
 \usepackage{expl3}
 \pagestyle{empty}
+\fi
 \ExplSyntaxOn
 
 % Inputs expected from the wrapper:
@@ -1324,4 +1327,7 @@
 \__chess_main:
 
 \ExplSyntaxOff
+\ifdefined\ChessHostDocument
+\expandafter\endinput
+\fi
 \begin{document}\end{document}
