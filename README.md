@@ -46,6 +46,12 @@ cutechess-cli \
 python3 scripts/estimate_elo.py --games-per-opponent 40 --out-dir results/run1
 ```
 
+Check-response legality audit:
+
+```bash
+python3 scripts/verify_check_legality.py --games 10 --plies 30
+```
+
 Default anchor opponents are Stockfish `UCI_Elo` levels `1200`, `1350`, `1500`, and `1650`.
 
 Convenience launchers:
