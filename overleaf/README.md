@@ -26,6 +26,8 @@ Keep the relative path so the templates can load `../engine/latex_move_picker.te
 2. Edit:
    - `\def\MyMovesCSV{...}`: your move history only (comma-separated UCI).
    - `\def\SearchDepth{1}` or `\def\SearchDepth{2}`.
+   - `\def\MoveJitter{...}` (0 for deterministic, 8-20 for varied play).
+   - `\def\RandomSeed{...}` (0 auto-seed, fixed int for reproducible games).
 3. Compile `single_file.tex`.
 4. Read the AI move shown in the PDF (also written to `bestmove.txt`).
 5. The template auto-appends AI moves into `ai_moves.csv`.
@@ -36,6 +38,7 @@ The PDF also lists the full move history (both human and AI moves).
 ## Overleaf timeout tips
 
 - Keep `\def\SearchDepth{1}` on Overleaf (depth 2 can be slow).
+- Keep `\def\MoveJitter{8}` to `\def\MoveJitter{20}` for lightweight variety.
 - Add only one new human move per compile.
 - If you edited old moves, delete `ai_moves.csv` once, then recompile.
 
@@ -50,6 +53,8 @@ The PDF also lists the full move history (both human and AI moves).
 ```tex
 \def\MyMovesCSV{e2e4,g1f3,d2d4}
 \def\SearchDepth{2}
+\def\MoveJitter{12}
+\def\RandomSeed{0}
 ```
 
 After compiling `single_file.tex`, the AI response for the newest human move is computed and persisted.

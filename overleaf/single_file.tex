@@ -4,10 +4,12 @@
 \usepackage{expl3}
 
 % -----------------------------------------------------------------
-% Edit only these 2 lines each turn.
+% Edit only these lines each turn.
 % -----------------------------------------------------------------
 \def\MyMovesCSV{e2e4}
 \def\SearchDepth{1} % Overleaf is faster/stabler with depth 1.
+\def\MoveJitter{12} % 0 = deterministic, higher = more variety.
+\def\RandomSeed{0}  % 0 = auto-seed, fixed int = reproducible randomness.
 % -----------------------------------------------------------------
 
 \newcommand{\BoardFromFen}[1]{\chessboard[setfen=#1]}
@@ -83,6 +85,8 @@
     \cs_set:Npn \ChessBestmoveFile {#2}
     \cs_set:Npn \ChessFenFile {#3}
     \cs_set:Npx \ChessSearchDepth {\SearchDepth}
+    \cs_set:Npx \ChessMoveJitter {\MoveJitter}
+    \cs_set:Npx \ChessRandomSeed {\RandomSeed}
     \__chess_main:
   }
 

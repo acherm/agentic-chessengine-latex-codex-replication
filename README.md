@@ -54,7 +54,7 @@ Use the ready template in `overleaf/`:
 
 1. Upload `overleaf/` and `engine/latex_move_picker.tex` to Overleaf (preserve paths).
 2. Open `overleaf/single_file.tex`.
-3. Edit `MyMovesCSV` (your moves only) and `SearchDepth` (use `1` on Overleaf).
+3. Edit `MyMovesCSV` (your moves only), `SearchDepth`, and optional randomness knobs `MoveJitter`/`RandomSeed`.
 4. Compile `overleaf/single_file.tex` to both run the engine and render the board/AI move.
 5. AI moves are auto-maintained in `ai_moves.csv` (no manual AI move appending).
 
@@ -85,9 +85,7 @@ Edit `engine/latex_move_picker.tex` to tune evaluation/search behavior:
 Runtime knobs:
 
 - UCI option `SearchDepth` (1 or 2)
-- wrapper options: `--tex-bin`, `--latex-timeout`, `--search-depth`
+- UCI option `MoveJitter` (0..500) for controlled randomness
+- UCI option `RandomSeed` (0 for auto, fixed value for reproducibility)
+- wrapper options: `--tex-bin`, `--latex-timeout`, `--search-depth`, `--move-jitter`, `--random-seed`
 - match setup in `scripts/estimate_elo.py` (`--move-time`, opponents, games)
-
-Notes:
-
-- `--move-jitter` and `--random-seed` are accepted by `engine/latex_uci_engine.py` for compatibility with existing scripts, but currently no-op in the pure macro engine path.

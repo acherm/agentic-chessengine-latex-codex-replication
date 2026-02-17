@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,8 @@ class LatexPickerConfig:
     latex_program: Path
     timeout_sec: float
     search_depth: int
+    move_jitter: int
+    random_seed: int
 
 
 class LatexMovePicker:
@@ -34,7 +37,14 @@ class LatexMovePicker:
         # The TeX engine expects comma-separated tokens.
         return ",".join(position_command.strip().split())
 
-    def _run_tex(self, position_command: str, search_depth: int, bestmove_file: Path) -> bool:
+    def _run_tex(
+        self,
+        position_command: str,
+        search_depth: int,
+        move_jitter: int,
+        random_seed: int,
+        bestmove_file: Path,
+    ) -> bool:
         driver = bestmove_file.parent / "driver.tex"
         normalized_position = self._normalize_position(position_command)
 
@@ -45,6 +55,8 @@ class LatexMovePicker:
                     rf"\def\ChessPositionCommand{{{normalized_position}}}",
                     r"\def\ChessBestmoveFile{bestmove.txt}",
                     rf"\def\ChessSearchDepth{{{search_depth}}}",
+                    rf"\def\ChessMoveJitter{{{move_jitter}}}",
+                    rf"\def\ChessRandomSeed{{{random_seed}}}",
                     rf"\input{{{self.config.latex_program}}}",
                     "",
                 ]
@@ -79,10 +91,16 @@ class LatexMovePicker:
             return
         with tempfile.TemporaryDirectory(prefix="latex-engine-warmup-") as temp_dir:
             temp_path = Path(temp_dir)
-            self._run_tex("position startpos", 1, temp_path / "bestmove.txt")
+            self._run_tex(
+                "position startpos",
+                1,
+                self.config.move_jitter,
+                self.config.random_seed,
+                temp_path / "bestmove.txt",
+            )
         self.warmed_up = True
 
-    def pick_move(self, position_command: str, search_depth: int) -> str:
+    def pick_move(self, position_command: str, search_depth: int, move_jitter: int, random_seed: int) -> str:
         self.warmup()
 
         with tempfile.TemporaryDirectory(prefix="latex-engine-") as temp_dir:
@@ -90,7 +108,9 @@ class LatexMovePicker:
             bestmove_file = temp_path / "bestmove.txt"
 
             depth = max(1, min(2, search_depth))
-            ok = self._run_tex(position_command, depth, bestmove_file)
+            jitter = max(0, min(500, move_jitter))
+            seed = max(0, min(2_147_483_000, random_seed))
+            ok = self._run_tex(position_command, depth, jitter, seed, bestmove_file)
             if not ok or not bestmove_file.exists():
                 return "0000"
 
@@ -105,11 +125,15 @@ class LatexUCIEngine:
         self.engine_name = engine_name
         self.position_command = "position startpos"
         self.search_depth = picker.config.search_depth
+        self.move_jitter = picker.config.move_jitter
+        self.random_seed = picker.config.random_seed
 
     def _uci_id(self) -> None:
         print(f"id name {self.engine_name}", flush=True)
         print("id author Codex", flush=True)
         print("option name SearchDepth type spin default 1 min 1 max 2", flush=True)
+        print("option name MoveJitter type spin default 0 min 0 max 500", flush=True)
+        print("option name RandomSeed type spin default 0 min 0 max 2147483000", flush=True)
         print("uciok", flush=True)
 
     def _setoption(self, line: str) -> None:
@@ -134,6 +158,16 @@ class LatexUCIEngine:
                 self.search_depth = max(1, min(2, int(option_value)))
             except ValueError:
                 return
+        elif option_name.lower() == "movejitter":
+            try:
+                self.move_jitter = max(0, min(500, int(option_value)))
+            except ValueError:
+                return
+        elif option_name.lower() == "randomseed":
+            try:
+                self.random_seed = max(0, min(2_147_483_000, int(option_value)))
+            except ValueError:
+                return
 
     @staticmethod
     def _depth_from_go(line: str) -> int | None:
@@ -149,8 +183,8 @@ class LatexUCIEngine:
     def _handle_go(self, go_line: str) -> None:
         depth_override = self._depth_from_go(go_line)
         depth = self.search_depth if depth_override is None else max(1, min(2, depth_override))
-
-        bestmove = self.picker.pick_move(self.position_command, depth)
+        seed = self.random_seed if self.random_seed > 0 else (secrets.randbelow(2_147_483_000) + 1)
+        bestmove = self.picker.pick_move(self.position_command, depth, self.move_jitter, seed)
         if bestmove == "0000":
             print("info string no_legal_move_found", flush=True)
         print(f"bestmove {bestmove}", flush=True)
@@ -210,6 +244,8 @@ def main() -> int:
         latex_program=latex_program,
         timeout_sec=max(1.0, args.latex_timeout),
         search_depth=max(1, min(2, args.search_depth)),
+        move_jitter=max(0, min(500, args.move_jitter)),
+        random_seed=max(0, min(2_147_483_000, args.random_seed)),
     )
 
     picker = LatexMovePicker(config)

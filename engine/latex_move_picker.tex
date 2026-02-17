@@ -8,6 +8,7 @@
 
 % Inputs expected from the wrapper:
 % \ChessPositionCommand, \ChessBestmoveFile, \ChessSearchDepth, \ChessFenFile
+% \ChessMoveJitter, \ChessRandomSeed
 \cs_if_exist:NF \ChessPositionCommand
   { \cs_new:Npn \ChessPositionCommand { position~startpos } }
 \cs_if_exist:NF \ChessBestmoveFile
@@ -16,6 +17,10 @@
   { \cs_new:Npn \ChessSearchDepth { 1 } }
 \cs_if_exist:NF \ChessFenFile
   { \cs_new:Npn \ChessFenFile { } }
+\cs_if_exist:NF \ChessMoveJitter
+  { \cs_new:Npn \ChessMoveJitter { 0 } }
+\cs_if_exist:NF \ChessRandomSeed
+  { \cs_new:Npn \ChessRandomSeed { 0 } }
 
 \tl_const:Nn \c__chess_startpos_fen_tl
   { rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR,w,KQkq,-,0,1 }
@@ -45,6 +50,8 @@
 \int_new:N \l__chess_current_score_int
 \int_new:N \l__chess_leaf_score_int
 \int_new:N \l__chess_worst_reply_score_int
+\int_new:N \l__chess_move_jitter_int
+\int_new:N \l__chess_random_seed_int
 
 \tl_new:N \l__chess_bestmove_tl
 \tl_new:N \l__chess_fen_tl
@@ -1134,6 +1141,62 @@
       { \int_set:Nn #1 { - #1 } }
   }
 
+\cs_new_protected:Npn \__chess_seed_rng:
+  {
+    \int_set:Nn \l__chess_random_seed_int { \ChessRandomSeed }
+    \int_compare:nNnF { \l__chess_random_seed_int } > { 0 }
+      {
+        \int_set:Nn \l__chess_random_seed_int
+          {
+            \int_eval:n
+              {
+                1 + \int_mod:nn
+                  {
+                    (\year * 1000000) + (\month * 10000) + (\day * 100) + \time
+                    + (17 * \l__chess_fullmove_int) + (31 * \l__chess_halfmove_int)
+                  }
+                  { 2147483000 }
+              }
+          }
+      }
+    \cs_if_exist:NT \pdfsetrandomseed
+      { \pdfsetrandomseed \int_eval:n { \l__chess_random_seed_int } }
+  }
+
+\cs_new_protected:Npn \__chess_rand_int_below:nN #1#2
+  {
+    \int_compare:nNnTF { #1 } < { 2 }
+      { \int_zero:N #2 }
+      {
+        \cs_if_exist:NTF \pdfuniformdeviate
+          { \int_set:Nn #2 { \pdfuniformdeviate \int_eval:n { #1 } } }
+          {
+            \int_set:Nn #2
+              {
+                \int_mod:nn
+                  {
+                    \l__chess_random_seed_int + (13 * \l__chess_fullmove_int) + (29 * \l__chess_halfmove_int)
+                  }
+                  { \int_eval:n { #1 } }
+              }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__chess_apply_move_jitter:
+  {
+    \int_compare:nNnT { \l__chess_move_jitter_int } > { 0 }
+      {
+        \int_compare:nT { \int_abs:n { \l__chess_current_score_int } < 25000 }
+          {
+            \int_set:Nn \l_tmpa_int { \int_eval:n { 2 * \l__chess_move_jitter_int + 1 } }
+            \__chess_rand_int_below:nN { \l_tmpa_int } \l_tmpb_int
+            \int_set:Nn \l_tmpb_int { \l_tmpb_int - \l__chess_move_jitter_int }
+            \int_add:Nn \l__chess_current_score_int { \l_tmpb_int }
+          }
+      }
+  }
+
 \cs_new_protected:Npn \__chess_search_bestmove:
   {
     \__chess_generate_legal_moves:
@@ -1185,10 +1248,23 @@
                 \int_set:Nn \l__chess_current_score_int { -\l__chess_current_score_int }
               }
 
-            \int_compare:nNnT {\l__chess_current_score_int} > {\l__chess_best_score_int}
+            \__chess_apply_move_jitter:
+
+            \int_compare:nNnTF {\l__chess_current_score_int} > {\l__chess_best_score_int}
               {
                 \int_set_eq:NN \l__chess_best_score_int \l__chess_current_score_int
                 \tl_set:Nx \l__chess_bestmove_tl {##1}
+              }
+              {
+                \int_compare:nNnT { \l__chess_move_jitter_int } > { 0 }
+                  {
+                    \int_compare:nNnT {\l__chess_current_score_int} = {\l__chess_best_score_int}
+                      {
+                        \__chess_rand_int_below:nN { 2 } \l_tmpa_int
+                        \int_compare:nNnT { \l_tmpa_int } = { 0 }
+                          { \tl_set:Nx \l__chess_bestmove_tl {##1} }
+                      }
+                  }
               }
 
             \__chess_pop_state:
@@ -1317,8 +1393,14 @@
       { \int_set:Nn \l__chess_search_depth_int {1} }
     \int_compare:nNnT {\l__chess_search_depth_int} > {2}
       { \int_set:Nn \l__chess_search_depth_int {2} }
+    \int_set:Nn \l__chess_move_jitter_int { \ChessMoveJitter }
+    \int_compare:nNnT { \l__chess_move_jitter_int } < {0}
+      { \int_zero:N \l__chess_move_jitter_int }
+    \int_compare:nNnT { \l__chess_move_jitter_int } > {500}
+      { \int_set:Nn \l__chess_move_jitter_int {500} }
 
     \exp_args:No \__chess_set_position_from_command:n { \ChessPositionCommand }
+    \__chess_seed_rng:
     \__chess_write_fen_if_requested:
     \__chess_search_bestmove:
     \__chess_write_bestmove:
