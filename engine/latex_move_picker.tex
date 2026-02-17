@@ -1324,10 +1324,11 @@
     \__chess_write_bestmove:
   }
 
-\__chess_main:
-
-\ExplSyntaxOff
 \ifdefined\ChessHostDocument
+\ExplSyntaxOff
 \expandafter\endinput
 \fi
+
+\__chess_main:
+\ExplSyntaxOff
 \begin{document}\end{document}

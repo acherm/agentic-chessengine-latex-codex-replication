@@ -6,8 +6,8 @@
 % -----------------------------------------------------------------
 % Edit only these 2 lines each turn.
 % -----------------------------------------------------------------
-\def\MyMovesCSV{e2e4,g1f3}
-\def\SearchDepth{2}
+\def\MyMovesCSV{e2e4}
+\def\SearchDepth{1} % Overleaf is faster/stabler with depth 1.
 % -----------------------------------------------------------------
 
 \newcommand{\BoardFromFen}[1]{\chessboard[setfen=#1]}
@@ -71,10 +71,6 @@
     \cs_if_exist:NF \__chess_main:
       {
         \cs_set:Npn \ChessHostDocument {1}
-        \cs_set:Npn \ChessPositionCommand {position,startpos}
-        \cs_set:Npn \ChessBestmoveFile {bootstrap.ignore}
-        \cs_set:Npn \ChessFenFile {}
-        \cs_set:Npn \ChessSearchDepth {1}
         \input{../engine/latex_move_picker.tex}
         \ExplSyntaxOn
       }
@@ -126,7 +122,7 @@
         \tl_set:Nx \l__ovl_query_csv_tl { \seq_use:Nn \l__ovl_query_moves_seq {,} }
         \__ovl_set_position_from_csv:NN \l__ovl_position_tl \l__ovl_query_csv_tl
 
-        \__ovl_run_engine:nnn { \tl_use:N \l__ovl_position_tl } { bestmove.txt } { query.fen }
+        \__ovl_run_engine:nnn { \tl_use:N \l__ovl_position_tl } { bestmove.txt } { }
         \__ovl_read_single_line_file:nN { bestmove.txt } \l__ovl_latest_ai_move_tl
 
         \tl_if_blank:VF \l__ovl_latest_ai_move_tl
@@ -138,6 +134,17 @@
               }
           }
       }
+  }
+
+\cs_new_protected:Npn \__ovl_compute_board_fen:
+  {
+    % Build board FEN without running search a second time.
+    \__ovl_set_position_from_csv:NN \l__ovl_position_tl \l__ovl_full_csv_tl
+    \exp_args:No \__chess_set_position_from_command:n { \l__ovl_position_tl }
+    \__chess_build_current_fen:
+    \tl_set_eq:NN \l__ovl_fen_csv_tl \l__chess_fen_tl
+    \tl_set_eq:NN \l__ovl_fen_space_tl \l__ovl_fen_csv_tl
+    \tl_replace_all:Nnn \l__ovl_fen_space_tl {,} {~}
   }
 
 \cs_new_protected:Npn \__ovl_compute:
@@ -152,12 +159,7 @@
     \__ovl_process_pending_move_if_any:
 
     \__ovl_build_full_moves:
-    \__ovl_set_position_from_csv:NN \l__ovl_position_tl \l__ovl_full_csv_tl
-    \__ovl_run_engine:nnn { \tl_use:N \l__ovl_position_tl } { nextmove.tmp } { position.fen }
-    \__ovl_read_single_line_file:nN { position.fen } \l__ovl_fen_csv_tl
-
-    \tl_set_eq:NN \l__ovl_fen_space_tl \l__ovl_fen_csv_tl
-    \tl_replace_all:Nnn \l__ovl_fen_space_tl {,} {~}
+    \__ovl_compute_board_fen:
 
     \tl_if_blank:VT \l__ovl_latest_ai_move_tl
       {
@@ -187,6 +189,21 @@
 \tl_if_blank:VTF \l__ovl_latest_ai_move_tl
   { No AI move yet (or game finished). }
   { \texttt{\tl_use:N \l__ovl_latest_ai_move_tl} }
+\ExplSyntaxOff
+
+\subsection*{Move History}
+\ExplSyntaxOn
+\seq_if_empty:NTF \l__ovl_full_moves_seq
+  { No moves yet. }
+  {
+    \begin{tabular}{rll}
+    \textbf{Ply} & \textbf{Side} & \textbf{Move} \\
+    \seq_map_indexed_inline:Nn \l__ovl_full_moves_seq
+      {
+        #1 & \int_if_odd:nTF {#1}{White}{Black} & \texttt{#2} \\
+      }
+    \end{tabular}
+  }
 \ExplSyntaxOff
 
 \bigskip

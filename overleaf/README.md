@@ -31,6 +31,14 @@ Keep the relative path so the templates can load `../engine/latex_move_picker.te
 5. The template auto-appends AI moves into `ai_moves.csv`.
 6. Append only your next move to `\MyMovesCSV`, then compile again.
 
+The PDF also lists the full move history (both human and AI moves).
+
+## Overleaf timeout tips
+
+- Keep `\def\SearchDepth{1}` on Overleaf (depth 2 can be slow).
+- Add only one new human move per compile.
+- If you edited old moves, delete `ai_moves.csv` once, then recompile.
+
 ## Alternative workflow (split files)
 
 1. Edit `state.tex`.
