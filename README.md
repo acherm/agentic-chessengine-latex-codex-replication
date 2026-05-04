@@ -120,12 +120,15 @@ Runtime knobs:
 - UCI option `SearchDepth` (1 or 2)
 - UCI option `MoveJitter` (0..500) for controlled randomness
 - UCI option `RandomSeed` (0 for auto, fixed value for reproducibility)
-- wrapper options: `--tex-bin`, `--latex-timeout`, `--search-depth`, `--move-jitter`, `--random-seed`
-- match setup in `scripts/estimate_elo.py` (`--move-time`, opponents, games, openings, seeds, resume)
+- UCI option `MinMoveTimeForDepth2` (milliseconds): auto-reduces to depth 1 in short controls
+- wrapper options: `--tex-bin`, `--latex-timeout`, `--search-depth`, `--move-jitter`, `--random-seed`, `--min-movetime-depth2-ms`
+- match setup in `scripts/estimate_elo.py` (`--move-time`, `--time-margin-ms`, opponents, games, openings, seeds, resume)
 
 Best-strength recommendation (slow):
 
 - `SearchDepth=2`
-- `--move-time 8.0` or higher
+- `--move-time 12.0` or higher
+- `--time-margin-ms 1500` or higher
+- `--min-movetime-depth2-ms 10500` (or lower if your machine is faster)
 - `--latex-timeout 30` or higher
 - `MoveJitter=0` for reproducible Elo runs

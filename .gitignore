@@ -2,3 +2,13 @@
 results/
 *.pyc
 __pycache__/
+
+# --- agentic-chessengine ignore (auto-added) ---
+*.aux
+*.log
+*.out
+*.pdf
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+*.toc

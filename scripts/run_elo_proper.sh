@@ -7,7 +7,8 @@ CMD=(
   python3 scripts/estimate_elo.py
   --run-id proper-$(date +%Y%m%d-%H%M%S)
   --games-per-opponent 80
-  --move-time 0.40
+  --move-time 1.20
+  --time-margin-ms 1200
   --concurrency 1
   --search-depth 1
   --move-jitter 0

@@ -10,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +26,7 @@ class LatexPickerConfig:
     search_depth: int
     move_jitter: int
     random_seed: int
+    min_movetime_depth2_ms: int
 
 
 class LatexMovePicker:
@@ -127,6 +129,8 @@ class LatexUCIEngine:
         self.search_depth = picker.config.search_depth
         self.move_jitter = picker.config.move_jitter
         self.random_seed = picker.config.random_seed
+        self.min_movetime_depth2_ms = picker.config.min_movetime_depth2_ms
+        self.last_elapsed_ms = 0
 
     def _uci_id(self) -> None:
         print(f"id name {self.engine_name}", flush=True)
@@ -134,6 +138,7 @@ class LatexUCIEngine:
         print("option name SearchDepth type spin default 1 min 1 max 2", flush=True)
         print("option name MoveJitter type spin default 0 min 0 max 500", flush=True)
         print("option name RandomSeed type spin default 0 min 0 max 2147483000", flush=True)
+        print("option name MinMoveTimeForDepth2 type spin default 9500 min 1000 max 60000", flush=True)
         print("uciok", flush=True)
 
     def _setoption(self, line: str) -> None:
@@ -168,6 +173,11 @@ class LatexUCIEngine:
                 self.random_seed = max(0, min(2_147_483_000, int(option_value)))
             except ValueError:
                 return
+        elif option_name.lower() == "minmovetimefordepth2":
+            try:
+                self.min_movetime_depth2_ms = max(1000, min(60_000, int(option_value)))
+            except ValueError:
+                return
 
     @staticmethod
     def _depth_from_go(line: str) -> int | None:
@@ -180,11 +190,101 @@ class LatexUCIEngine:
                     return None
         return None
 
+    @staticmethod
+    def _go_time_value_ms(go_line: str, key: str) -> int | None:
+        parts = go_line.split()
+        for i, token in enumerate(parts[:-1]):
+            if token == key:
+                try:
+                    return max(0, int(parts[i + 1]))
+                except ValueError:
+                    return None
+        return None
+
+    def _side_to_move(self) -> str:
+        parts = self.position_command.split()
+        if len(parts) < 2:
+            return "w"
+
+        if parts[1] == "startpos":
+            side = "w"
+            if "moves" in parts:
+                move_index = parts.index("moves")
+                if (len(parts) - move_index - 1) % 2 == 1:
+                    side = "b"
+            return side
+
+        if parts[1] == "fen":
+            side = "w"
+            if len(parts) >= 4 and parts[3] in ("w", "b"):
+                side = parts[3]
+            if "moves" in parts:
+                move_index = parts.index("moves")
+                if (len(parts) - move_index - 1) % 2 == 1:
+                    side = "b" if side == "w" else "w"
+            return side
+
+        return "w"
+
+    def _time_budget_ms(self, go_line: str) -> int | None:
+        movetime = self._go_time_value_ms(go_line, "movetime")
+        if movetime is not None:
+            return movetime
+
+        side = self._side_to_move()
+        if side == "w":
+            remaining = self._go_time_value_ms(go_line, "wtime")
+            increment = self._go_time_value_ms(go_line, "winc") or 0
+        else:
+            remaining = self._go_time_value_ms(go_line, "btime")
+            increment = self._go_time_value_ms(go_line, "binc") or 0
+
+        if remaining is None:
+            return None
+        if remaining <= 0:
+            return 0
+
+        # Conservative allocation: some increment + fraction of remaining clock.
+        return max(50, min((remaining * 8) // 10, (remaining // 24) + increment + 50))
+
     def _handle_go(self, go_line: str) -> None:
         depth_override = self._depth_from_go(go_line)
-        depth = self.search_depth if depth_override is None else max(1, min(2, depth_override))
+        requested_depth = self.search_depth if depth_override is None else max(1, min(2, depth_override))
+        depth = requested_depth
+        budget_ms = self._time_budget_ms(go_line)
+        timeout_budget_ms = int(self.picker.config.timeout_sec * 1000)
+
+        if depth > 1 and timeout_budget_ms < self.min_movetime_depth2_ms:
+            depth = 1
+            print(
+                f"info string reducing_depth_to_1 timeout_ms={timeout_budget_ms} threshold_ms={self.min_movetime_depth2_ms}",
+                flush=True,
+            )
+
+        if depth > 1 and budget_ms is not None and budget_ms < self.min_movetime_depth2_ms:
+            depth = 1
+            print(
+                f"info string reducing_depth_to_1 budget_ms={budget_ms} threshold_ms={self.min_movetime_depth2_ms}",
+                flush=True,
+            )
+
+        if depth > 1 and budget_ms is not None and self.last_elapsed_ms > 0:
+            if self.last_elapsed_ms > max(1000, budget_ms - 250):
+                depth = 1
+                print(
+                    f"info string reducing_depth_to_1 recent_elapsed_ms={self.last_elapsed_ms} budget_ms={budget_ms}",
+                    flush=True,
+                )
+
         seed = self.random_seed if self.random_seed > 0 else (secrets.randbelow(2_147_483_000) + 1)
+        start = time.perf_counter()
         bestmove = self.picker.pick_move(self.position_command, depth, self.move_jitter, seed)
+        self.last_elapsed_ms = int((time.perf_counter() - start) * 1000)
+        if budget_ms is not None:
+            print(
+                f"info string depth={depth} elapsed_ms={self.last_elapsed_ms} budget_ms={budget_ms}",
+                flush=True,
+            )
         if bestmove == "0000":
             print("info string no_legal_move_found", flush=True)
         print(f"bestmove {bestmove}", flush=True)
@@ -229,6 +329,7 @@ def parse_args() -> argparse.Namespace:
     # Kept for compatibility with scripts that still pass these options.
     parser.add_argument("--move-jitter", type=int, default=0)
     parser.add_argument("--random-seed", type=int, default=0)
+    parser.add_argument("--min-movetime-depth2-ms", type=int, default=9500)
     return parser.parse_args()
 
 
@@ -246,6 +347,7 @@ def main() -> int:
         search_depth=max(1, min(2, args.search_depth)),
         move_jitter=max(0, min(500, args.move_jitter)),
         random_seed=max(0, min(2_147_483_000, args.random_seed)),
+        min_movetime_depth2_ms=max(1000, min(60_000, args.min_movetime_depth2_ms)),
     )
 
     picker = LatexMovePicker(config)

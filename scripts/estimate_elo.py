@@ -219,11 +219,13 @@ def build_match_cmd(
     stockfish_cmd: str,
     opponent: Opponent,
     move_time: float,
+    time_margin_ms: int,
     games: int,
     concurrency: int,
     max_moves: int,
     seed: int,
     pgn_file: Path,
+    min_movetime_depth2_ms: int,
     openings_file: Path | None,
     openings_format: str,
     openings_order: str,
@@ -244,6 +246,8 @@ def build_match_cmd(
         f"arg={tex_bin}",
         "arg=--latex-timeout",
         f"arg={max(1.0, latex_timeout):.3f}",
+        "arg=--min-movetime-depth2-ms",
+        f"arg={max(1000, min(60_000, min_movetime_depth2_ms))}",
         f"option.SearchDepth={max(1, min(2, search_depth))}",
         f"option.MoveJitter={max(0, min(500, move_jitter))}",
         f"option.RandomSeed={max(0, min(2_147_483_000, random_seed))}",
@@ -255,7 +259,7 @@ def build_match_cmd(
         "-each",
         "proto=uci",
         f"st={max(0.01, move_time):.3f}",
-        "timemargin=200",
+        f"timemargin={max(0, time_margin_ms)}",
         "-games",
         str(max(2, games)),
         "-rounds",
@@ -325,12 +329,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--engine-name", default="LaTeXPicker")
 
     parser.add_argument("--games-per-opponent", type=int, default=40)
-    parser.add_argument("--move-time", type=float, default=0.4, help="Seconds per move.")
+    parser.add_argument("--move-time", type=float, default=1.0, help="Seconds per move.")
+    parser.add_argument("--time-margin-ms", type=int, default=1200)
     parser.add_argument("--concurrency", type=int, default=1)
     parser.add_argument("--max-moves", type=int, default=200)
     parser.add_argument("--search-depth", type=int, default=1, choices=[1, 2])
     parser.add_argument("--move-jitter", type=int, default=0)
     parser.add_argument("--engine-random-seed", type=int, default=0)
+    parser.add_argument("--min-movetime-depth2-ms", type=int, default=9500)
 
     parser.add_argument(
         "--opponent",
@@ -401,11 +407,13 @@ def main() -> int:
             stockfish_cmd=args.stockfish_cmd,
             opponent=opponent,
             move_time=args.move_time,
+            time_margin_ms=args.time_margin_ms,
             games=args.games_per_opponent,
             concurrency=args.concurrency,
             max_moves=args.max_moves,
             seed=match_seed,
             pgn_file=pgn_file,
+            min_movetime_depth2_ms=args.min_movetime_depth2_ms,
             openings_file=openings_path,
             openings_format=args.openings_format,
             openings_order=args.openings_order,
@@ -492,11 +500,13 @@ def main() -> int:
             "engine_name": args.engine_name,
             "games_per_opponent": args.games_per_opponent,
             "move_time": args.move_time,
+            "time_margin_ms": args.time_margin_ms,
             "concurrency": args.concurrency,
             "max_moves": args.max_moves,
             "search_depth": args.search_depth,
             "move_jitter": args.move_jitter,
             "engine_random_seed": args.engine_random_seed,
+            "min_movetime_depth2_ms": args.min_movetime_depth2_ms,
             "seed": args.seed,
             "openings_file": str(openings_path) if openings_path else None,
             "openings_format": args.openings_format,

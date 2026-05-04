@@ -1570,11 +1570,32 @@
                   {
                     \__chess_evaluate_position:N \l__chess_current_score_int
                     \int_set:Nn \l__chess_current_score_int { -\l__chess_current_score_int }
+
+                    % Depth-1 tactical nudge: reward checks and detect mate-in-1.
+                    \str_if_eq:VnTF \l__chess_side_tl {w}
+                      { \__chess_find_king_index:nN {K} \l__chess_king_index_int }
+                      { \__chess_find_king_index:nN {k} \l__chess_king_index_int }
+                    \int_compare:nNnT { \l__chess_king_index_int } > { -1 }
+                      {
+                        \__chess_square_attacked:nnTF
+                          { \__chess_other_side:n { \l__chess_side_tl } }
+                          { \l__chess_king_index_int }
+                          {
+                            \int_add:Nn \l__chess_current_score_int {45}
+                            \__chess_generate_legal_moves:
+                            \int_compare:nNnT { \seq_count:N \l__chess_legal_moves_seq } = { 0 }
+                              { \int_set:Nn \l__chess_current_score_int { 30000 } }
+                          }
+                          { }
+                      }
                   }
 
                 \int_add:Nn \l__chess_current_score_int { \l__chess_opening_bonus_int }
-                \__chess_hanging_penalty_for_move:nN {##1} \l_tmpa_int
-                \int_add:Nn \l__chess_current_score_int { \l_tmpa_int }
+                \int_compare:nNnT { \l__chess_search_depth_int } < { 2 }
+                  {
+                    \__chess_hanging_penalty_for_move:nN {##1} \l_tmpa_int
+                    \int_add:Nn \l__chess_current_score_int { \l_tmpa_int }
+                  }
                 \__chess_apply_move_jitter:
 
                 \int_compare:nNnTF {\l__chess_current_score_int} > {\l__chess_best_score_int}
